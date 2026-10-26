@@ -53,10 +53,29 @@ return {
       "<leader>gc",
       function()
         pick_branch("Diff current branch against:", function(choice, cflag)
-          vim.cmd("DiffviewOpen " .. cflag .. " " .. choice .. "...HEAD")
+          -- `a...b` diffs merge-base(a, b) against b, so with HEAD on the right
+          -- this is what THIS branch adds -- the review a PR shows. HEAD being
+          -- the right end is also what makes --imply-local pay off: that side
+          -- becomes the real on-disk files rather than blobs rebuilt from git,
+          -- so LSP and diagnostics keep working while you read your own changes.
+          vim.cmd("DiffviewOpen " .. cflag .. " " .. choice .. "...HEAD --imply-local")
         end)
       end,
-      desc = "Diff branch against…",
+      desc = "Diff branch against… (outgoing)",
+    },
+    {
+      "<leader>gC",
+      function()
+        pick_branch("Review branch before merging:", function(choice, cflag)
+          -- Mirror of <leader>gc, for reviewing a branch you are ABOUT to merge
+          -- while sitting on the target: merge-base(HEAD, choice) against choice
+          -- is what the picked branch would bring in. No --imply-local here --
+          -- the side you read is `choice`, never HEAD, so it could only swap the
+          -- merge-base side for a possibly-dirty worktree.
+          vim.cmd("DiffviewOpen " .. cflag .. " HEAD..." .. choice)
+        end)
+      end,
+      desc = "Review branch before merging (incoming)",
     },
     {
       "<leader>gr",
@@ -69,5 +88,14 @@ return {
     },
     { "<leader>gx", "<cmd>DiffviewClose<cr>", desc = "Diffview Close" },
   },
-  opts = {},
+  opts = {
+    view = {
+      -- Show BASE (the common ancestor) next to OURS/THEIRS in the merge tool.
+      -- An empty BASE at a conflict means neither side touched shared text --
+      -- both merely inserted at the same line -- so <leader>ca (choose all)
+      -- keeps both, and the region needs no real choice. The three references
+      -- share the top row; LOCAL, the only editable buffer, gets full width.
+      merge_tool = { layout = "diff4_mixed" },
+    },
+  },
 }

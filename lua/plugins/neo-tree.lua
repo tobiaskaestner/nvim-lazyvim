@@ -12,6 +12,10 @@ end
 return {
   "nvim-neo-tree/neo-tree.nvim",
   keys = {
+    -- Swapped relative to LazyVim: plain <leader>e opens at cwd, <leader>E at
+    -- the root dir. <leader>fe/<leader>fE keep LazyVim's meaning.
+    { "<leader>e", "<leader>fE", desc = "Explorer NeoTree (cwd)", remap = true },
+    { "<leader>E", "<leader>fe", desc = "Explorer NeoTree (Root Dir)", remap = true },
     {
       "<leader>fC",
       function()
