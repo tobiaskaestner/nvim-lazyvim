@@ -126,7 +126,8 @@ lua/
 | [`gitfile.lua`](lua/util/gitfile.lua) | Browse a ref or a file's history and open that version in a read-only buffer, with live `git show` previews. |
 | [`theme.lua`](lua/util/theme.lua) | Follows the system-wide catppuccin flavor — see below. |
 | [`vcs.lua`](lua/util/vcs.lua) | Per-repo VCS mode (`jj` or `git`), the `:Vcs` command, the `VcsModeChanged` event and the `git_only()` keymap guard — see below. |
-| [`jj.lua`](lua/util/jj.lua) | Read-only jj queries for the UI (the statusline's `@` summary, refreshed by watching jj's op heads instead of polling; `is_merge`), and `lcd_root()` for jj.nvim, which only knows cwd. |
+| [`jj.lua`](lua/util/jj.lua) | Read-only jj queries for the UI (the statusline's `@` summary, refreshed by watching jj's op heads instead of polling; `is_merge`), and `lcd_root()` for jj.nvim, which only knows cwd. Its op-heads watcher also fires `User JjOpChanged`. |
+| [`jj/revsets.lua`](lua/util/jj/revsets.lua) | The revset library: list, check and save jj's `revset-aliases`, and the picker on top. |
 
 The two neo-tree modules are the dense ones. Both carry long header comments
 explaining *why* neo-tree needs the help — read those before changing them; the
@@ -235,6 +236,31 @@ a shell.
 - **jjui** runs in a snacks float with the repo as cwd. An editor that jjui
   starts opens in this nvim (below), with the float hidden meanwhile.
 
+### Revset library
+
+Named revsets are jj's own `revset-aliases`, so the shell, jjui and nvim
+share them. Wherever nvim asks for a revset (`<leader>jL`, `<C-r>` in the
+jj.nvim log, `<leader>jr`), a picker lists them instead of a bare prompt:
+your user aliases first, then repo ones (such as `trunk()`), then jj's
+built-ins. The preview runs `jj log` on the alias.
+
+| Key in the picker | Action |
+|---|---|
+| `<CR>` | Use the alias (asks for each parameter of e.g. `landed(n)`); with nothing matching, the typed text as a revset |
+| `<S-CR>` | Use the typed text as a revset, even if aliases match |
+| `<C-o>` | New alias, its body seeded with the typed text |
+| `<C-e>` / `<C-x>` | Edit (and rename) / delete an alias |
+| `<C-y>` | Yank the alias call |
+
+New and edited aliases go to the **user** config (`jj config set --user`,
+`~/.config/jj/config.toml` in dotfiles). Editing a built-in one such as
+`immutable_heads()` saves a user override, which is how jj means them to be
+customized. Repo aliases are read-only here (`jj config edit --repo`). jj
+parses an alias body only when it is used, so a save first evaluates the
+alias once with every parameter set to `none()`. A syntax error or an
+unknown function refuses the save; a bookmark that doesn't exist in this
+repo is fine, since the alias may be meant for others.
+
 ### Commit messages open here (flatten)
 
 `jj describe`, `jj split` or `git commit` run from a terminal inside nvim (a
@@ -312,12 +338,12 @@ git keys, they act on the buffer's repo, not on cwd.
 | Key | Action |
 |---|---|
 | `<leader>jj` | [jjui](https://github.com/idursun/jjui) in a float, one per repo; toggling keeps its state |
-| `<leader>jl` / `<leader>jL` | jj.nvim log / log of a revset (`<C-r>` in the log changes it too) |
+| `<leader>jl` / `<leader>jL` | jj.nvim log / log of a revset from the [revset library](#revset-library) (`<C-r>` in the log changes it the same way) |
 | `<leader>js` / `<leader>jS` | Changed files: picker with diff preview / status buffer |
 | `<leader>jd` `<leader>jn` | Describe `@` / new change on `@` |
 | `<leader>jm` | Diffview: the changes in `@` (a merge `@` shows `jj diff` instead, see below) |
 | `<leader>jc` | Diffview: revisions (`rev` = vs working copy, `a..b`, `a...b` = what `b` adds), seeded with `trunk()...@` |
-| `<leader>jf` `<leader>jH` `<leader>jr` | Diffview history: this file / repo (jj's default log revset) / any revset |
+| `<leader>jf` `<leader>jH` `<leader>jr` | Diffview history: this file / repo (jj's default log revset) / a revset from the library |
 | `<leader>jx` | Close diffview |
 | `<leader>jes` / `<leader>jeS` | Split `@` (hunk) / `jj split …` prompt, pre-filled `-r @` (add `-B <rev>` etc.) |
 | `<leader>jeq` / `<leader>jeQ` | Squash parts of `@` into its parent / `jj squash -i …` prompt (`--from`/`--into`) |

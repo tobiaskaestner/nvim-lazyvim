@@ -185,10 +185,17 @@ return {
     },
     {
       "<leader>jr",
-      with_revset("History of revset: ", "trunk()..@", function(root, revset)
-        require("diffview").file_history(nil, { "-C" .. root, "--revisions=" .. revset })
+      jj_only(function()
+        local root = git.buf_root()
+        require("util.jj.revsets").pick({
+          root = root,
+          title = "History of revset",
+          on_select = function(revset)
+            require("diffview").file_history(nil, { "-C" .. root, "--revisions=" .. revset })
+          end,
+        })
       end),
-      desc = "Revset History (diffview)…",
+      desc = "Revset History (diffview, revset library)…",
     },
     { "<leader>jx", "<cmd>DiffviewClose<cr>", desc = "Diffview Close" },
   },

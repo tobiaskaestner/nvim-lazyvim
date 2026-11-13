@@ -33,7 +33,7 @@ end
 -- jj.nvim's refresh forgets the revset (<C-r>, <leader>jL), so log() is
 -- wrapped to remember what is shown. It is wrapped in both modules because
 -- jj.cmd copied the function at load time and both call their own copy.
-local function setup_log_refresh()
+local function setup_log()
   local log_mod, cmd = require("jj.cmd.log"), require("jj.cmd")
   local orig = log_mod.log
   local shown_opts, rendered_at = {}, 0
@@ -42,6 +42,20 @@ local function setup_log_refresh()
     return orig(opts)
   end
   log_mod.log, cmd.log = log, log
+
+  -- <C-r> in the log: the revset library instead of a bare prompt (typing a
+  -- revset that matches no alias still works). log_keymaps() looks the
+  -- handler up on every render, so replacing it here is enough. The log
+  -- window's lcd is its repo.
+  log_mod.handle_log_change_revset = function()
+    require("util.jj.revsets").pick({
+      root = vim.fn.getcwd(),
+      title = "Log revset",
+      on_select = function(revset)
+        log({ revisions = revset })
+      end,
+    })
+  end
 
   vim.api.nvim_create_autocmd("User", {
     pattern = "JjOpChanged",
@@ -119,13 +133,15 @@ return {
       {
         "<leader>jL",
         in_repo(function()
-          vim.ui.input({ prompt = "Log revset: ", default = "trunk()..@" }, function(revset)
-            if revset and vim.trim(revset) ~= "" then
-              require("jj.cmd").log({ revisions = vim.trim(revset) })
-            end
-          end)
+          require("util.jj.revsets").pick({
+            root = vim.fn.getcwd(),
+            title = "Log revset",
+            on_select = function(revset)
+              require("jj.cmd").log({ revisions = revset })
+            end,
+          })
         end),
-        desc = "Log (revset)…",
+        desc = "Log (revset library)…",
       },
       { "<leader>js", in_repo(function() require("jj.picker").status() end), desc = "Status (picker)" },
       { "<leader>jS", in_repo(function() require("jj.cmd").status() end), desc = "Status (buffer)" },
@@ -152,7 +168,7 @@ return {
     config = function(_, opts)
       require("jj").setup(opts)
       register_merge_aware_backend()
-      setup_log_refresh()
+      setup_log()
     end,
   },
   {
