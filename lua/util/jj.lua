@@ -91,6 +91,39 @@ local function watch(root)
   end)
 end
 
+--- Point the current window at the buffer's repo with :lcd and return the
+--- root. jj.nvim knows no repo but nvim's cwd, and in a west workspace that
+--- is usually the topdir, which is no repo at all. Setting the cwd only for
+--- the call is not enough: its log and status buffers turn the paths jj
+--- prints into absolute ones against the cwd at the moment you press a key
+--- in them, and their windows inherit the window-local cwd when they split
+--- off this one. So the lcd stays, exactly like <leader>cd.
+---@return string root
+function M.lcd_root()
+  local root = require("util.git").buf_root()
+  if vim.fn.getcwd() ~= root then
+    vim.cmd.lcd(vim.fn.fnameescape(root))
+  end
+  return root
+end
+
+--- Whether `rev` is a merge (more than one parent). diffview compares two
+--- trees, so it can only show a merge against ONE of its parents, which with
+--- a megamerge puts every other PR's changes on screen as if they were the
+--- merge's own. `jj diff` compares against the merged parents instead, so
+--- callers fall back to it for merges. A revset matching several revisions
+--- answers for the first.
+---@param root string
+---@param rev string
+---@return boolean
+function M.is_merge(root, rev)
+  local argv = { "jj", "--ignore-working-copy", "--color", "never", "log", "--no-graph" }
+  vim.list_extend(argv, { "-r", rev, "-T", 'parents.len() ++ "\\n"' })
+  local res = vim.system(argv, { cwd = root, text = true }):wait()
+  local n = res.code == 0 and tonumber(vim.split(res.stdout, "\n")[1]) or 0
+  return n > 1
+end
+
 --- One-line summary of @ in the jj repo at `root`, or nil while the first
 --- query is still running. Cheap to call on every statusline redraw.
 ---@param root string

@@ -1,7 +1,59 @@
+-- diffview-plus: a maintained fork of sindrets/diffview.nvim (same `diffview`
+-- module and commands) with a jj adapter next to git's. The <leader>g keys
+-- drive it through git, the <leader>j keys through jj.
 local git = require("util.git")
--- Git-only in a jj-mode repo (util/vcs.lua). <leader>gx (close) stays
--- unguarded: closing a view is never misleading.
-local git_only = require("util.vcs").git_only
+local vcs = require("util.vcs")
+-- Git-only in a jj-mode repo, jj-only in a git-mode one (util/vcs.lua).
+-- <leader>gx / <leader>jx (close) stay unguarded: closing a view is never
+-- misleading.
+local git_only, jj_only = vcs.git_only, vcs.jj_only
+
+-- diffview-plus probes git first, or whatever `preferred_adapter` names, so
+-- in a colocated repo one global setting decides git vs jj for every repo.
+-- Pin the adapter to the repo's mode instead, so :Vcs git really means git
+-- views and a typed :DiffviewOpen follows the same rule as the keys. The
+-- repo is found the way diffview finds it (-C, a path argument, the
+-- buffer's file, then cwd), so this also holds inside the jj.nvim log
+-- window, whose lcd is the repo. Callers that pin an adapter themselves
+-- (`--adapter=`, the worktree overview) are left alone.
+local function pin_adapter_to_mode()
+  local dv_vcs = require("diffview.vcs")
+  local VCSAdapter = require("diffview.vcs.adapter").VCSAdapter
+  local get_adapter = dv_vcs.get_adapter
+  dv_vcs.get_adapter = function(opt)
+    local ctx = opt.cmd_ctx or {}
+    opt.cmd_ctx = ctx
+    if not ctx.adapter_kind then
+      local indicators = opt.top_indicators
+      if not indicators then
+        _, indicators = VCSAdapter.build_top_indicators(ctx.path_args or {}, ctx.cpath)
+      end
+      for _, path in ipairs(indicators) do
+        local dir = vim.fn.isdirectory(path) == 1 and path or vim.fs.dirname(path)
+        local marker = vim.fs.find({ ".git", ".jj" }, { upward = true, path = dir })[1]
+        if marker then
+          ctx.adapter_kind = vcs.mode_of(vim.fs.dirname(marker))
+          break
+        end
+      end
+    end
+    return get_adapter(opt)
+  end
+end
+
+-- Ask for a jj revset (seeded with `default`), then run `fn(root, revset)`
+-- in the buffer's repo. The Lua API takes pre-split args, so a revset with
+-- spaces needs no escaping.
+local function with_revset(prompt, default, fn)
+  return jj_only(function()
+    local root = git.buf_root()
+    vim.ui.input({ prompt = prompt, default = default }, function(revset)
+      if revset and vim.trim(revset) ~= "" then
+        fn(root, vim.trim(revset))
+      end
+    end)
+  end)
+end
 
 -- Pick a branch (local or remote) from the buffer's repo, then hand it to
 -- `on_choice` along with diffview's -C flag for that same repo.
@@ -91,6 +143,54 @@ return {
       desc = "Commit history vs branch (range)",
     },
     { "<leader>gx", "<cmd>DiffviewClose<cr>", desc = "Diffview Close" },
+
+    -- jj: what `jj diff` / `jj log` would show, as diffview tabs.
+    {
+      "<leader>jm",
+      jj_only(function()
+        local root = git.buf_root()
+        -- With @ itself a merge (sitting ON the megamerge rather than on a
+        -- change above it), diffview could only diff against one parent;
+        -- show jj's own merge-aware `jj diff` instead (util/jj.lua).
+        if require("util.jj").is_merge(root, "@") then
+          require("util.jj").lcd_root()
+          require("jj.diff").show_revision({ rev = "@", backend = "native" })
+          return
+        end
+        require("diffview").open({ "-C" .. root })
+      end),
+      desc = "Diffview Changes in @",
+    },
+    {
+      "<leader>jc",
+      with_revset("Diff (rev = vs working copy, a..b, a...b = what b adds): ", "trunk()...@", function(root, revset)
+        require("diffview").open({ "-C" .. root, revset })
+      end),
+      desc = "Diffview Revisions…",
+    },
+    {
+      "<leader>jf",
+      jj_only(function()
+        require("diffview").file_history(nil, { "-C" .. git.buf_root(), vim.fn.expand("%:p") })
+      end),
+      desc = "File History (diffview)",
+    },
+    {
+      "<leader>jH",
+      jj_only(function()
+        -- No -r: jj's own default log revset (revsets.log).
+        require("diffview").file_history(nil, { "-C" .. git.buf_root() })
+      end),
+      desc = "Repo History (diffview)",
+    },
+    {
+      "<leader>jr",
+      with_revset("History of revset: ", "trunk()..@", function(root, revset)
+        require("diffview").file_history(nil, { "-C" .. root, "--revisions=" .. revset })
+      end),
+      desc = "Revset History (diffview)…",
+    },
+    { "<leader>jx", "<cmd>DiffviewClose<cr>", desc = "Diffview Close" },
   },
   opts = {
     view = {
@@ -102,4 +202,8 @@ return {
       merge_tool = { layout = "diff4_mixed" },
     },
   },
+  config = function(_, opts)
+    require("diffview").setup(opts)
+    pin_adapter_to_mode()
+  end,
 }

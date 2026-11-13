@@ -125,6 +125,8 @@ lua/
 | [`neotree_collapse_search.lua`](lua/util/neotree_collapse_search.lua) | Makes neo-tree's `/` search collapse folders that contain no further match, instead of fully expanding every matched directory's subtree. |
 | [`gitfile.lua`](lua/util/gitfile.lua) | Browse a ref or a file's history and open that version in a read-only buffer, with live `git show` previews. |
 | [`theme.lua`](lua/util/theme.lua) | Follows the system-wide catppuccin flavor — see below. |
+| [`vcs.lua`](lua/util/vcs.lua) | Per-repo VCS mode (`jj` or `git`), the `:Vcs` command, the `VcsModeChanged` event and the `git_only()` keymap guard — see below. |
+| [`jj.lua`](lua/util/jj.lua) | Read-only jj queries for the UI (the statusline's `@` summary, refreshed by watching jj's op heads instead of polling; `is_merge`), and `lcd_root()` for jj.nvim, which only knows cwd. |
 
 The two neo-tree modules are the dense ones. Both carry long header comments
 explaining *why* neo-tree needs the help — read those before changing them; the
@@ -156,6 +158,92 @@ as well; the clean way to make the switch available from inside nvim would be to
 lift `theme()` into a standalone `~/.local/bin/theme` script that both the shell
 and nvim call.
 
+## jj and git side by side
+
+Repos move to [jj](https://jj-vcs.github.io/jj/) one at a time, so one west
+workspace — and one nvim session — mixes jj repos and git repos. There is no
+editor-wide mode: each repo has its own, and a buffer follows its repo.
+
+| Repo | Mode |
+|---|---|
+| has `.jj` (colocated or not) | `jj` |
+| anything else | `git` |
+
+Git tools have to step aside in a jj repo even when it is colocated, because
+they show a wrong picture there. git sees `HEAD` detached at `@`'s *first*
+parent. With `@` on a megamerge, every other PR branch then looks like staged
+changes, so gitsigns, diffview and lazygit report changes that jj says don't
+exist.
+
+`:Vcs` shows the mode of the buffer's repo. `:Vcs git` / `:Vcs jj` force one
+for this session, and `:Vcs auto` goes back to detection. A repo that gains or
+loses `.jj` outside nvim (`jj git init --colocate` in a shell) is picked up on
+`FocusGained`.
+
+What changes with the mode:
+
+| | git mode | jj mode |
+|---|---|---|
+| Gutter signs | gitsigns | [vcsigns](https://github.com/algmyr/vcsigns.nvim), the changes in `@` (what `jj diff` shows; merge-aware) |
+| Hunk keys | `]h` `[h` `]H` `[H` `ih`, actions under `<leader>gh` | same motions, actions under `<leader>jh` |
+| Statusline | branch + diff counts | `@`'s change id, bookmarks, conflict / empty / undescribed state |
+| Diffview | git adapter | jj adapter |
+| `<leader>g` | everything | refuses with a hint (`<leader>j` or `:Vcs git`) |
+| `<leader>j` | refuses with a hint | everything |
+
+Only the GitHub keys under `<leader>g` (`gB` `gY` `gi` `gI` `gp` `gP`) and
+`<leader>gx` work in both modes: they never read the local history.
+
+lazy.nvim can't unload a plugin, so a flip is handled by the plugins'
+consumers: each asks `util.vcs.mode()` when it attaches to a buffer and
+listens for the `User VcsModeChanged` event (`data = { root, mode }`) to
+attach or detach when a repo flips.
+
+Background queries (statusline, gutter signs) never snapshot the working
+copy: they run with `--ignore-working-copy`, so they can't race a jj command
+you run yourself or fill the op log. Freshness comes from a watcher on
+`.jj/repo/op_heads/heads`, which every jj operation rewrites, wherever it was
+run. Keys you press (jj.nvim, jjui) run plain jj and do snapshot, like jj in
+a shell.
+
+### Viewing jj history
+
+- **diffview** is [diffview-plus](https://github.com/dlyongemallo/diffview-plus.nvim),
+  a maintained fork of diffview.nvim (same commands and `diffview` module)
+  with a jj adapter. In a colocated repo both adapters would match, and the
+  fork's own `preferred_adapter` is one global choice. So
+  [`plugins/diffview.lua`](lua/plugins/diffview.lua) pins the adapter to the
+  repo's mode on every call, including a typed `:DiffviewOpen`.
+- **A merge can't be shown in diffview.** diffview compares two trees, so it
+  can only show a merge against *one* parent, which with `@` on the megamerge
+  shows every other PR's changes as if they were `@`'s. `<leader>jm` on a
+  merge `@`, and `<S-d>` on a merge in the jj.nvim log, show jj's own
+  merge-aware `jj diff` instead (a float).
+- **[jj.nvim](https://github.com/NicolasGB/jj.nvim) only knows cwd.** In a
+  west workspace that is usually the topdir, which is no repo. Its keys
+  therefore `:lcd` the current window to the buffer's repo first, the same as
+  `<leader>cd`, and the lcd stays. It has to: its log and status windows split
+  off that window and inherit the lcd, and they resolve the paths jj prints
+  against the cwd at the moment you press a key in them. A `:J …` typed by hand
+  runs wherever the window's cwd points.
+- **jjui** runs in a snacks float with the repo as cwd. An editor that jjui
+  starts opens in this nvim (below), with the float hidden meanwhile.
+
+### Commit messages open here (flatten)
+
+`jj describe`, `jj split` or `git commit` run from a terminal inside nvim (a
+`:terminal`, a snacks float, jjui) open the message in **this** session, and
+the command waits until you close the buffer. A floating terminal hides while
+you write and comes back afterwards. This works because of
+[flatten.nvim](https://github.com/willothy/flatten.nvim) plus `JJ_EDITOR=nvim`,
+which is exported to every terminal started from here. jj outside nvim keeps
+its own `ui.editor`.
+
+Headless nvims and ones started with `+cmd` / `--cmd` / `-c` are **never**
+forwarded. flatten runs a guest's commands on the host, so a scripted
+`nvim --headless "+Lazy! install" +qa` started from a terminal in here once
+quit the whole session.
+
 ## Custom keymaps
 
 Everything LazyVim already binds still applies. These are the additions and
@@ -173,6 +261,39 @@ overrides.
 | `<leader>gx` | Close diffview |
 | `<leader>gvr` `<leader>gvh` | View a file at a ref / from history, read-only |
 | `<leader>ub` | Toggle inline blame |
+
+All of these refuse in a jj-mode repo (see above).
+
+### jj — `<leader>j`
+
+All of these refuse in a git-mode repo, the mirror of `<leader>g`. Like the
+git keys, they act on the buffer's repo, not on cwd.
+
+| Key | Action |
+|---|---|
+| `<leader>jj` | [jjui](https://github.com/idursun/jjui) in a float, one per repo; toggling keeps its state |
+| `<leader>jl` / `<leader>jL` | jj.nvim log / log of a revset (`<C-r>` in the log changes it too) |
+| `<leader>js` / `<leader>jS` | Changed files: picker with diff preview / status buffer |
+| `<leader>jd` `<leader>jn` | Describe `@` / new change on `@` |
+| `<leader>jm` | Diffview: the changes in `@` (a merge `@` shows `jj diff` instead, see below) |
+| `<leader>jc` | Diffview: revisions (`rev` = vs working copy, `a..b`, `a...b` = what `b` adds), seeded with `trunk()...@` |
+| `<leader>jf` `<leader>jH` `<leader>jr` | Diffview history: this file / repo (jj's default log revset) / any revset |
+| `<leader>jx` | Close diffview |
+
+In the jj.nvim log, `<S-d>` diffs the revision under the cursor and `<S-h>`
+(visual) opens the history of the selected range, both in diffview. The
+other log keys (`e` edit, `d` describe, `r` rebase, `s` squash, `b` bookmark,
+`p` push, …) are jj.nvim's defaults; `g?` lists them.
+
+Hunk keys exist only in jj-mode buffers.
+
+| Key | Action |
+|---|---|
+| `]h` `[h` `]H` `[H` / `ih` | Next / prev / last / first hunk, hunk text object |
+| `<leader>jhr` | Reset hunk (in visual mode: every hunk the selection touches) |
+| `<leader>jhp` `<leader>jhf` | Toggle inline hunk diffs / fold unchanged lines |
+| `<leader>jhd` | Diff this file against the diff base, side by side |
+| `<leader>jho` `<leader>jhn` `<leader>jhb` | Diff base: older / newer / any revset (empty = the changes in `@`) |
 
 ### Explore & search
 

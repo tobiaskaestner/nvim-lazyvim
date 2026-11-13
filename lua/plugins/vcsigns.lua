@@ -78,7 +78,7 @@ return {
   dependencies = { "algmyr/vclib.nvim", "lewis6991/async.nvim" },
   event = "LazyFile",
   keys = {
-    { "<leader>j", "", desc = "+jj" },
+    -- The <leader>j group header itself is in plugins/jj.lua.
     { "<leader>jh", "", desc = "+hunks" },
   },
   opts = {

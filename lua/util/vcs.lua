@@ -158,6 +158,26 @@ function M.git_only(fn)
   end
 end
 
+--- The mirror of git_only(): wrap a jj keymap action so it refuses to run in a
+--- git-mode repo (no `.jj`, or forced with :Vcs git).
+---@param fn function
+---@return function
+function M.jj_only(fn)
+  return function(...)
+    if M.keymap_mode() ~= "jj" then
+      vim.notify(
+        ("%s is driven as git: <leader>j is jj-only.\nUse <leader>g, or `jj git init --colocate` / :Vcs auto."):format(
+          vim.fn.fnamemodify(git.buf_root(), ":~")
+        ),
+        vim.log.levels.WARN,
+        { title = "VCS mode" }
+      )
+      return
+    end
+    return fn(...)
+  end
+end
+
 local function cmd_vcs(args)
   local root = git.buf_root()
   if not root or not (has_git(root) or has_jj(root)) then
