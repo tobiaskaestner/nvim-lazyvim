@@ -172,4 +172,39 @@ function M.summary(root)
   return repo.summary
 end
 
+-- Run `jj <args>` in a float, in `cwd` (default: the buffer's repo). The
+-- float stays after jj exits, so you read what it did; any key closes it.
+-- When jj asks for a description, flatten opens it in this nvim and hides
+-- the float meanwhile. A string goes through sh, so quoting works as in a
+-- shell.
+---@param args string|string[]
+---@param cwd? string
+function M.term(args, cwd)
+  local cmd = type(args) == "string" and { "sh", "-c", "jj " .. args } or vim.list_extend({ "jj" }, args)
+  Snacks.terminal.open(cmd, {
+    cwd = cwd or require("util.git").buf_root(),
+    auto_close = false,
+    win = {
+      style = "float",
+      width = 0.95,
+      height = 0.95,
+      border = "rounded",
+      title = " jj " .. (type(args) == "string" and args or table.concat(args, " ")) .. " ",
+      title_pos = "center",
+    },
+  })
+end
+
+-- Ask for a jj command line, pre-filled with `default`, and run it with
+-- M.term: the command is shown before it runs, and can be changed.
+---@param default string
+---@param cwd? string
+function M.prompt(default, cwd)
+  vim.ui.input({ prompt = "jj ", default = default }, function(line)
+    if line and vim.trim(line) ~= "" then
+      M.term(vim.trim(line), cwd)
+    end
+  end)
+end
+
 return M

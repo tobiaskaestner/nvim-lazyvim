@@ -126,9 +126,9 @@ lua/
 | [`gitfile.lua`](lua/util/gitfile.lua) | Browse a ref or a file's history and open that version in a read-only buffer, with live `git show` previews. |
 | [`theme.lua`](lua/util/theme.lua) | Follows the system-wide catppuccin flavor — see below. |
 | [`vcs.lua`](lua/util/vcs.lua) | Per-repo VCS mode (`jj` or `git`), the `:Vcs` command, the `VcsModeChanged` event and the `git_only()` keymap guard — see below. |
-| [`jj.lua`](lua/util/jj.lua) | Read-only jj queries for the UI (the statusline's `@` summary, refreshed by watching jj's op heads instead of polling; `is_merge`), and `lcd_root()` for jj.nvim, which only knows cwd. Its op-heads watcher also fires `User JjOpChanged`. |
+| [`jj.lua`](lua/util/jj.lua) | Read-only jj queries for the UI (the statusline's `@` summary, refreshed by watching jj's op heads instead of polling; `is_merge`), and `lcd_root()` for jj.nvim, which only knows cwd. Its op-heads watcher also fires `User JjOpChanged`. Also `term()` / `prompt()`: a jj command in a float that stays open after jj exits, run directly or from a pre-filled prompt. |
 | [`jj/revsets.lua`](lua/util/jj/revsets.lua) | The revset library: list, check and save jj's `revset-aliases`, and the picker on top. |
-| [`jj/bookmarks.lua`](lua/util/jj/bookmarks.lua) | The bookmark filter: bookmarks grouped by name, include / exclude marks per repo, and the revsets they make. |
+| [`jj/bookmarks.lua`](lua/util/jj/bookmarks.lua) | Bookmarks grouped by name with their remotes' sync state; the bookmark filter (include / exclude marks per repo, and the revsets they make) and the local-vs-remote view. |
 
 The two neo-tree modules are the dense ones. Both carry long header comments
 explaining *why* neo-tree needs the help — read those before changing them; the
@@ -278,9 +278,43 @@ repo for the session, so reopening shows the active filter.
 | exclude B | the default log (`revsets.log`, or the included set) minus the commits that only B reaches; anything another bookmark or `@` builds on stays, such as a PR stacked below a visible one |
 
 The row shows where the name exists: `local`, then each remote, green when
-in sync, yellow with `≠` when tracked but out of sync, dim when not tracked.
-A name means its local and remote bookmarks together, so hiding `foo` hides
-`foo@origin` too.
+in sync, yellow when tracked but out of sync (`↑2` commits to push, `↓1`
+commits only the remote has), dim when not tracked. A name means its local
+and remote bookmarks together, so hiding `foo` hides `foo@origin` too.
+
+### Local vs remote bookmarks
+
+`<leader>jB` lists the bookmark names by sync state, the ones needing
+attention first. The state is part of the searchable text, so typing `ahead`
+lists only those. The preview shows the local and remote targets from where
+they leave trunk, and from where they part.
+
+| State | Meaning |
+|---|---|
+| `conflict` | the local bookmark points at several commits: both sides moved and a fetch could not merge them |
+| `diverged` | local and a tracked remote each have commits the other lacks |
+| `behind` | a tracked remote has commits the local bookmark lacks |
+| `ahead` | the local bookmark has commits to push |
+| `deleted` | deleted locally but still tracked: a push deletes it on the remote |
+| `untracked` | local, and on remotes under the same name, none of them tracked |
+| `local` | tracks no remote: never pushed |
+| `remote` | only on a remote, not tracked |
+| `synced` | in sync with every tracked remote |
+
+`jj git fetch` moves a tracked local bookmark along with its remote, so
+`behind` and `diverged` are rare. They mean the local bookmark was moved
+backwards or sideways.
+
+`<CR>` opens that comparison in the log. The other keys don't run anything
+yet: they put a jj command into a prompt, so you see it and can change it.
+`<CR>` in the prompt runs it in a float.
+
+| Key | Prompt |
+|---|---|
+| `<C-p>` | `git push --remote R -b NAME`; R is the tracked remote that differs, and no `--remote` (git.push) when none is tracked |
+| `<C-t>` | `bookmark track NAME@R` for the first untracked remote; if that remote's commit differs from the local one, jj merges the two, possibly into a conflict |
+| `<C-r>` | `bookmark set NAME -r NAME@R`, to the remote with commits the local lacks; `--allow-backwards` when that drops local commits |
+| `<C-f>` | `git fetch` |
 
 ### Commit messages open here (flatten)
 
@@ -361,6 +395,7 @@ git keys, they act on the buffer's repo, not on cwd.
 | `<leader>jj` | [jjui](https://github.com/idursun/jjui) in a float, one per repo; toggling keeps its state |
 | `<leader>jl` / `<leader>jL` | jj.nvim log / log of a revset from the [revset library](#revset-library) (`<C-r>` in the log changes it the same way) |
 | `<leader>jb` | Log through the [bookmark filter](#bookmark-filter) (`F` in the log) |
+| `<leader>jB` | [Local vs remote bookmarks](#local-vs-remote-bookmarks): push, track, reset, fetch |
 | `<leader>js` / `<leader>jS` | Changed files: picker with diff preview / status buffer |
 | `<leader>jd` `<leader>jn` | Describe `@` / new change on `@` |
 | `<leader>jm` | Diffview: the changes in `@` (a merge `@` shows `jj diff` instead, see below) |

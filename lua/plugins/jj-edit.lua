@@ -18,31 +18,13 @@
 --   file as resolved at the next snapshot.
 
 local jj_only = require("util.vcs").jj_only
+local jj = require("util.jj")
 
--- Run `jj <args>` in a float with the buffer's repo as cwd. The float stays
--- after jj exits, so you read what it did; any key closes it. When jj asks
--- for a description, flatten opens it in this nvim and hides the float
--- meanwhile. A string goes through sh, so quoting works as in a shell.
----@param args string|string[]
-local function jj_term(args)
-  local cmd = type(args) == "string" and { "sh", "-c", "jj " .. args } or vim.list_extend({ "jj" }, args)
-  Snacks.terminal.open(cmd, {
-    cwd = require("util.git").buf_root(),
-    auto_close = false,
-    win = {
-      style = "float",
-      width = 0.95,
-      height = 0.95,
-      border = "rounded",
-      title = " jj " .. (type(args) == "string" and args or table.concat(args, " ")) .. " ",
-      title_pos = "center",
-    },
-  })
-end
+-- `jj <args>` in a float (util/jj.lua term).
 
 local function run(args)
   return jj_only(function()
-    jj_term(args)
+    jj.term(args)
   end)
 end
 
@@ -50,11 +32,7 @@ end
 -- (`split -B <pr>`, `squash --from x --into y -i`, …).
 local function prompt(default)
   return jj_only(function()
-    vim.ui.input({ prompt = "jj ", default = default }, function(line)
-      if line and vim.trim(line) ~= "" then
-        jj_term(vim.trim(line))
-      end
-    end)
+    jj.prompt(default)
   end)
 end
 

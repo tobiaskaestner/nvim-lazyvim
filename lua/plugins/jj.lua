@@ -169,6 +169,18 @@ return {
         end),
         desc = "Log (bookmark filter)…",
       },
+      {
+        "<leader>jB",
+        in_repo(function()
+          require("util.jj.bookmarks").sync_pick({
+            root = vim.fn.getcwd(),
+            on_select = function(revset)
+              require("jj.cmd").log({ revisions = revset })
+            end,
+          })
+        end),
+        desc = "Bookmarks: local vs remote…",
+      },
       { "<leader>js", in_repo(function() require("jj.picker").status() end), desc = "Status (picker)" },
       { "<leader>jS", in_repo(function() require("jj.cmd").status() end), desc = "Status (buffer)" },
       { "<leader>jd", in_repo(function() require("jj.cmd").describe() end), desc = "Describe @" },
