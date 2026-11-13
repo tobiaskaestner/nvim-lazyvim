@@ -22,7 +22,9 @@ return {
   "neovim/nvim-lspconfig",
   enabled = true,
   opts = {
-    servers = { clangd = { cmd = cmd } },
+    -- mason = false: Mason has no clangd for linux-arm64; without this key
+    -- LazyVim leaves the server to mason-lspconfig, which never enables it.
+    servers = { clangd = { cmd = cmd, mason = false } },
   },
 
   init = function()

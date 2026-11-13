@@ -4,6 +4,33 @@ return {
     version = "*",
     enabled = true,
     event = "WinEnter",
+    init = function()
+      -- Global on/off for autoresize, next to LazyVim's other <leader>u toggles.
+      -- Defined at VeryLazy rather than in config so the key works before the
+      -- first WinEnter has loaded the plugin. Sets vim.g.focus_disable directly:
+      -- focus's own focus_disable() is a no-op while the current buffer is
+      -- exempt (neo-tree, pickers), so toggling from there would do nothing.
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "VeryLazy",
+        once = true,
+        callback = function()
+          Snacks.toggle({
+            name = "Auto Resize Windows",
+            get = function()
+              return not vim.g.focus_disable
+            end,
+            set = function(state)
+              vim.g.focus_disable = not state
+              if state then
+                require("focus").resize("autoresize")
+              else
+                vim.cmd("wincmd =")
+              end
+            end,
+          }):map("<leader>uR")
+        end,
+      })
+    end,
     opts = {
       autoresize = {
         enable = true,

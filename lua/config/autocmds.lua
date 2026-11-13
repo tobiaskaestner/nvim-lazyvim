@@ -17,3 +17,31 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.opt_local.expandtab = true
   end,
 })
+
+-- Mark column 100 in the active window only. Cleared on leave so inactive
+-- splits stay clean; skipped for non-file buffers (pickers, neo-tree,
+-- terminals). opt_local keeps the global value empty, so new splits do not
+-- inherit the column.
+local function active_colorcolumn()
+  vim.opt_local.colorcolumn = vim.bo.buftype == "" and "100" or ""
+end
+
+local cc_group = vim.api.nvim_create_augroup("active_colorcolumn", { clear = true })
+vim.api.nvim_create_autocmd({ "WinEnter", "BufWinEnter", "FileType" }, {
+  group = cc_group,
+  callback = active_colorcolumn,
+})
+-- Terminals and scratch buffers can get their buftype after entering the window.
+vim.api.nvim_create_autocmd("OptionSet", {
+  group = cc_group,
+  pattern = "buftype",
+  callback = active_colorcolumn,
+})
+vim.api.nvim_create_autocmd("WinLeave", {
+  group = cc_group,
+  callback = function()
+    vim.opt_local.colorcolumn = ""
+  end,
+})
+-- This file loads at VeryLazy, after the first window was entered.
+active_colorcolumn()
