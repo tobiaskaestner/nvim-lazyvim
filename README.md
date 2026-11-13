@@ -128,6 +128,7 @@ lua/
 | [`vcs.lua`](lua/util/vcs.lua) | Per-repo VCS mode (`jj` or `git`), the `:Vcs` command, the `VcsModeChanged` event and the `git_only()` keymap guard — see below. |
 | [`jj.lua`](lua/util/jj.lua) | Read-only jj queries for the UI (the statusline's `@` summary, refreshed by watching jj's op heads instead of polling; `is_merge`), and `lcd_root()` for jj.nvim, which only knows cwd. Its op-heads watcher also fires `User JjOpChanged`. |
 | [`jj/revsets.lua`](lua/util/jj/revsets.lua) | The revset library: list, check and save jj's `revset-aliases`, and the picker on top. |
+| [`jj/bookmarks.lua`](lua/util/jj/bookmarks.lua) | The bookmark filter: bookmarks grouped by name, include / exclude marks per repo, and the revsets they make. |
 
 The two neo-tree modules are the dense ones. Both carry long header comments
 explaining *why* neo-tree needs the help — read those before changing them; the
@@ -261,6 +262,26 @@ alias once with every parameter set to `none()`. A syntax error or an
 unknown function refuses the save; a bookmark that doesn't exist in this
 repo is fine, since the alias may be meant for others.
 
+### Bookmark filter
+
+`<leader>jb`, or `F` in the jj.nvim log, lists every bookmark name (local
+and remote, one row per name) for showing some branches only or hiding
+some. `<Tab>` cycles a name's mark: `[+]` include, `[-]` exclude, none.
+`<CR>` opens the log of the marks; with nothing marked, of the bookmark
+under the cursor. `<C-x>` clears all marks, and `<C-o>` applies them and saves
+the revset in the [revset library](#revset-library). Marks are kept per
+repo for the session, so reopening shows the active filter.
+
+| Marks | Log |
+|---|---|
+| include B | `trunk() \| B \| trunk()..B`: the branches from where they leave trunk |
+| exclude B | the default log (`revsets.log`, or the included set) minus the commits that only B reaches; anything another bookmark or `@` builds on stays, such as a PR stacked below a visible one |
+
+The row shows where the name exists: `local`, then each remote, green when
+in sync, yellow with `≠` when tracked but out of sync, dim when not tracked.
+A name means its local and remote bookmarks together, so hiding `foo` hides
+`foo@origin` too.
+
 ### Commit messages open here (flatten)
 
 `jj describe`, `jj split` or `git commit` run from a terminal inside nvim (a
@@ -339,6 +360,7 @@ git keys, they act on the buffer's repo, not on cwd.
 |---|---|
 | `<leader>jj` | [jjui](https://github.com/idursun/jjui) in a float, one per repo; toggling keeps its state |
 | `<leader>jl` / `<leader>jL` | jj.nvim log / log of a revset from the [revset library](#revset-library) (`<C-r>` in the log changes it the same way) |
+| `<leader>jb` | Log through the [bookmark filter](#bookmark-filter) (`F` in the log) |
 | `<leader>js` / `<leader>jS` | Changed files: picker with diff preview / status buffer |
 | `<leader>jd` `<leader>jn` | Describe `@` / new change on `@` |
 | `<leader>jm` | Diffview: the changes in `@` (a merge `@` shows `jj diff` instead, see below) |

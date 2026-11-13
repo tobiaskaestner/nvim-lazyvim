@@ -37,9 +37,23 @@ local function setup_log()
   local log_mod, cmd = require("jj.cmd.log"), require("jj.cmd")
   local orig = log_mod.log
   local shown_opts, rendered_at = {}, 0
+  local function filter_bookmarks()
+    require("util.jj.bookmarks").pick({
+      root = vim.fn.getcwd(),
+      on_select = function(revset)
+        cmd.log({ revisions = revset })
+      end,
+    })
+  end
   local function log(opts)
     shown_opts, rendered_at = opts or {}, vim.uv.now()
-    return orig(opts)
+    orig(opts)
+    -- F: the bookmark filter (f is fetch). Not a jj.nvim keymap option, so
+    -- set on each new log buffer.
+    local buf = require("jj.ui.terminal").state.buf
+    if buf and vim.api.nvim_buf_is_valid(buf) then
+      vim.keymap.set("n", "F", filter_bookmarks, { buffer = buf, desc = "Filter bookmarks (include / exclude)" })
+    end
   end
   log_mod.log, cmd.log = log, log
 
@@ -142,6 +156,18 @@ return {
           })
         end),
         desc = "Log (revset library)…",
+      },
+      {
+        "<leader>jb",
+        in_repo(function()
+          require("util.jj.bookmarks").pick({
+            root = vim.fn.getcwd(),
+            on_select = function(revset)
+              require("jj.cmd").log({ revisions = revset })
+            end,
+          })
+        end),
+        desc = "Log (bookmark filter)…",
       },
       { "<leader>js", in_repo(function() require("jj.picker").status() end), desc = "Status (picker)" },
       { "<leader>jS", in_repo(function() require("jj.cmd").status() end), desc = "Status (buffer)" },
