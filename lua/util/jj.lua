@@ -10,7 +10,9 @@
 -- shell, jjui, a plugin) and including the working-copy snapshot any plain
 -- `jj` command starts with, replaces the file(s) in .jj/repo/op_heads/heads.
 -- A non-recursive fs watcher on that directory triggers a re-query,
--- debounced.
+-- debounced, and the User event "JjOpChanged" (data = { root, since }, since
+-- = vim.uv.now() of the first change in the burst) for views that show
+-- history (plugins/jj.lua refreshes jj.nvim's log with it).
 local M = {}
 
 -- `jj log` template for the @ summary: change id, bookmarks on @, and the
@@ -82,13 +84,44 @@ local function watch(root)
     return
   end
   repo.watcher, repo.timer = watcher, timer
+  local since ---@type integer?
   watcher:start(heads, {}, function()
+    since = since or vim.uv.now()
     -- One jj command can rewrite the heads dir several times.
     timer:stop()
-    timer:start(150, 0, vim.schedule_wrap(function()
-      query(root)
-    end))
+    timer:start(
+      150,
+      0,
+      vim.schedule_wrap(function()
+        local data = { root = root, since = since }
+        since = nil
+        query(root)
+        vim.api.nvim_exec_autocmds("User", { pattern = "JjOpChanged", data = data })
+      end)
+    )
   end)
+end
+
+--- Start watching the jj repo at `root` (idempotent). The statusline does
+--- this for the repos it shows; call it for any other repo whose
+--- JjOpChanged events you need.
+---@param root string
+function M.watch(root)
+  M.summary(root)
+end
+
+--- Description of the repo's latest operation, e.g. "snapshot working copy"
+--- or "split commit 1a2b…". Read-only (--ignore-working-copy), blocking.
+---@param root string
+---@return string?
+function M.last_op(root)
+  local res = vim
+    .system(
+      { "jj", "--ignore-working-copy", "--color", "never", "op", "log", "--no-graph", "-n", "1", "-T", "description" },
+      { cwd = root, text = true }
+    )
+    :wait()
+  return res.code == 0 and vim.trim(res.stdout) or nil
 end
 
 --- Point the current window at the buffer's repo with :lcd and return the

@@ -226,6 +226,12 @@ a shell.
   off that window and inherit the lcd, and they resolve the paths jj prints
   against the cwd at the moment you press a key in them. A `:J …` typed by hand
   runs wherever the window's cwd points.
+- **The jj.nvim log follows the repo.** jj.nvim re-renders its log only after
+  its own actions. Here, a log visible in the current tab also re-renders
+  (same revset, focus stays where it was) after any other jj operation on
+  its repo: a split from `<leader>je`, jjui, a shell. It uses the same
+  op-heads watcher as the statusline. Pure working-copy snapshots don't
+  count, because `jj log` makes one itself.
 - **jjui** runs in a snacks float with the repo as cwd. An editor that jjui
   starts opens in this nvim (below), with the float hidden meanwhile.
 
@@ -243,6 +249,40 @@ Headless nvims and ones started with `+cmd` / `--cmd` / `-c` are **never**
 forwarded. flatten runs a guest's commands on the host, so a scripted
 `nvim --headless "+Lazy! install" +qa` started from a terminal in here once
 quit the whole session.
+
+### Editing changes: hunks and conflicts
+
+jj starts its own tools for picking hunks and resolving conflicts, and
+`~/.config/jj/config.toml` (dotfiles) points both at this config:
+
+| jj setting | Tool | Used by |
+|---|---|---|
+| `ui.diff-editor = "hunk"` | [hunk.nvim](https://github.com/julienvincent/hunk.nvim) | `split`, `squash -i`, `diffedit`, `commit -i`, `restore -i` |
+| `ui.merge-editor = "diffconflicts"` | [jj-diffconflicts](https://github.com/rafikdraoui/jj-diffconflicts) | `resolve` |
+
+Each runs as a **nested** nvim (`NVIM_APPNAME=nvim-lazyvim`, `NVIM_TOOL` set)
+in whatever terminal jj runs in: a shell, jjui, or the `<leader>je` float.
+It can't open in this session: both tools end with `:qa` (accept) or `:cq`
+(abort), and jj waits for the process to exit. flatten leaves them alone
+because they start with `-c`. With `NVIM_TOOL` set, persistence is off, so a
+tool instance never overwrites a session.
+
+- **hunk**: a file tree plus a side-by-side diff. `a` toggles a line (a file,
+  in the tree), `A` a hunk, `<leader><CR>` accepts, `q` aborts, `g?` lists
+  the keys. Selected = what goes into the *first* change of a split, or what
+  moves with `squash -i`.
+- **diffconflicts**: a two-way diff of the conflict, plus a history tab with
+  the base. Edit the left side, then `:w` and `:qa`; `:cq` aborts. It needs
+  jj's default `diff` conflict-marker style.
+
+`jj split` then asks for both descriptions in one buffer, here in this nvim
+(flatten). Keep the `JJ: describe …` header lines, or jj rejects it.
+
+A jj conflict is committed, so it can also be resolved **in place**: edit the
+conflicted file in the working copy, remove the markers, and the next
+snapshot sees it as resolved. [vcmarkers](https://github.com/algmyr/vcmarkers.nvim)
+highlights the markers (jj and git styles) in any buffer that has some, and
+the marker keys below exist only there.
 
 ## Custom keymaps
 
@@ -279,6 +319,16 @@ git keys, they act on the buffer's repo, not on cwd.
 | `<leader>jc` | Diffview: revisions (`rev` = vs working copy, `a..b`, `a...b` = what `b` adds), seeded with `trunk()...@` |
 | `<leader>jf` `<leader>jH` `<leader>jr` | Diffview history: this file / repo (jj's default log revset) / any revset |
 | `<leader>jx` | Close diffview |
+| `<leader>jes` / `<leader>jeS` | Split `@` (hunk) / `jj split …` prompt, pre-filled `-r @` (add `-B <rev>` etc.) |
+| `<leader>jeq` / `<leader>jeQ` | Squash parts of `@` into its parent / `jj squash -i …` prompt (`--from`/`--into`) |
+| `<leader>jed` | Diffedit `@` |
+| `<leader>jer` / `<leader>jeR` | Resolve the conflicts in `@` (diffconflicts, file by file) / list them |
+| `<leader>j:` | Any jj command |
+
+The `<leader>je` keys and `<leader>j:` run jj in a float, with the buffer's
+repo as cwd. The float stays open after jj exits, so you can read what it
+did, and any key closes it. Prompt input goes through `sh`, so quote revsets
+the way you would in a shell (`'trunk()..@'`).
 
 In the jj.nvim log, `<S-d>` diffs the revision under the cursor and `<S-h>`
 (visual) opens the history of the selected range, both in diffview. The
@@ -294,6 +344,18 @@ Hunk keys exist only in jj-mode buffers.
 | `<leader>jhp` `<leader>jhf` | Toggle inline hunk diffs / fold unchanged lines |
 | `<leader>jhd` | Diff this file against the diff base, side by side |
 | `<leader>jho` `<leader>jhn` `<leader>jhb` | Diff base: older / newer / any revset (empty = the changes in `@`) |
+
+Conflict-marker keys exist only in buffers with conflict markers, in jj and
+git mode alike.
+
+| Key | Action |
+|---|---|
+| `]x` `[x` | Next / prev conflict |
+| `<leader>ms` / `<leader>mS` | Keep the section under the cursor (its `+` lines) / verbatim, with `-`/`+` |
+| `<leader>ma` | Keep all sides (every `+` line) |
+| `<leader>mc` | Cycle jj's representation (which side is the snapshot, which the diff) |
+| `<leader>mf` | Fold everything but the conflicts |
+| `<leader>md` | diffconflicts' two-way diff in a new tab: edit the left side, `:w`, `:tabclose` (`u` undoes) |
 
 ### Explore & search
 

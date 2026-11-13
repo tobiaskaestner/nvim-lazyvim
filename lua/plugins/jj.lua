@@ -13,12 +13,65 @@
 
 local jj_only = require("util.vcs").jj_only
 
--- A jj.nvim action, guarded and pointed at the buffer's repo.
+-- A jj.nvim action, guarded and pointed at the buffer's repo. The repo is
+-- watched from then on, so its log can follow changes (setup_log_refresh).
 local function in_repo(fn)
   return jj_only(function()
-    require("util.jj").lcd_root()
+    local jj = require("util.jj")
+    jj.watch(jj.lcd_root())
     fn()
   end)
+end
+
+-- jj.nvim re-renders its log only after the actions it runs itself, so a
+-- split from <leader>je, jjui or a shell left it stale. This re-renders a
+-- log that is visible in the current tab whenever its repo gets a new
+-- operation (util/jj.lua JjOpChanged), except:
+--   * jj.nvim already re-rendered it after that operation (its own action);
+--   * the operation is a mere working-copy snapshot: `jj log` itself makes
+--     one when files changed, so refreshing on those would re-run forever.
+-- jj.nvim's refresh forgets the revset (<C-r>, <leader>jL), so log() is
+-- wrapped to remember what is shown. It is wrapped in both modules because
+-- jj.cmd copied the function at load time and both call their own copy.
+local function setup_log_refresh()
+  local log_mod, cmd = require("jj.cmd.log"), require("jj.cmd")
+  local orig = log_mod.log
+  local shown_opts, rendered_at = {}, 0
+  local function log(opts)
+    shown_opts, rendered_at = opts or {}, vim.uv.now()
+    return orig(opts)
+  end
+  log_mod.log, cmd.log = log, log
+
+  vim.api.nvim_create_autocmd("User", {
+    pattern = "JjOpChanged",
+    group = vim.api.nvim_create_augroup("jj.log_refresh", { clear = true }),
+    callback = function(ev)
+      local term = require("jj.ui.terminal")
+      if not term.is_log_buffer_open() or rendered_at >= ev.data.since then
+        return
+      end
+      local win = vim.fn.win_findbuf(term.state.buf)[1]
+      if
+        not win
+        or vim.api.nvim_win_get_tabpage(win) ~= vim.api.nvim_get_current_tabpage()
+        or vim.fs.normalize(vim.fn.getcwd(win)) ~= vim.fs.normalize(ev.data.root)
+      then
+        return
+      end
+      if vim.startswith(require("util.jj").last_op(ev.data.root) or "", "snapshot working copy") then
+        return
+      end
+      -- jj.nvim rebuilds the log from the current window (its lcd is the
+      -- repo); focus returns to where you were.
+      local cur = vim.api.nvim_get_current_win()
+      vim.api.nvim_set_current_win(win)
+      log(shown_opts)
+      if cur ~= win and vim.api.nvim_win_is_valid(cur) then
+        vim.api.nvim_set_current_win(cur)
+      end
+    end,
+  })
 end
 
 -- jj.nvim diff backend: diffview-plus, except for showing a merge, which
@@ -99,6 +152,7 @@ return {
     config = function(_, opts)
       require("jj").setup(opts)
       register_merge_aware_backend()
+      setup_log_refresh()
     end,
   },
   {
