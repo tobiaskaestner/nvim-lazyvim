@@ -16,4 +16,10 @@ return {
     "rafikdraoui/jj-diffconflicts",
     cmd = "JJDiffConflicts",
   },
+  {
+    "algmyr/vcmarkers.nvim",
+    dependencies = { "algmyr/vclib.nvim" },
+    event = "LazyFile",
+    opts = {},
+  },
 }
