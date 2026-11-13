@@ -45,3 +45,8 @@ vim.api.nvim_create_autocmd("WinLeave", {
 })
 -- This file loads at VeryLazy, after the first window was entered.
 active_colorcolumn()
+
+-- Per-repo git/jj mode: the :Vcs command and the re-check on FocusGained.
+-- Consumers (gitsigns, vcsigns, lualine, the <leader>g guards) only call
+-- util.vcs.mode(), which needs no setup, so loading this late is fine.
+require("util.vcs").setup()

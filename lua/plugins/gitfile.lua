@@ -8,18 +8,19 @@ return {
     -- An empty rhs with a desc registers the which-key group, same idiom as
     -- lua/plugins/octo.lua's "<leader>o".
     { "<leader>gv", "", desc = "+view read-only" },
+    -- Git-only in a jj-mode repo (util/vcs.lua).
     {
       "<leader>gvr",
-      function()
+      require("util.vcs").git_only(function()
         require("util.gitfile").browse_ref()
-      end,
+      end),
       desc = "View file @ ref (ref → file)",
     },
     {
       "<leader>gvh",
-      function()
+      require("util.vcs").git_only(function()
         require("util.gitfile").browse_history()
-      end,
+      end),
       desc = "View file history (read-only)",
     },
   },

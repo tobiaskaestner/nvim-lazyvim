@@ -1,0 +1,109 @@
+-- Small, read-only jj queries for the UI (statusline and the like).
+--
+-- Every query runs with --ignore-working-copy: a statusline must never
+-- snapshot the working copy, or it would race the jj commands you run
+-- yourself and litter the op log. The price is that a summary reflects the
+-- repo as of the last jj operation, not unsaved-to-jj edits; live line
+-- counts come from vcsigns instead (b:vcsigns_stats).
+--
+-- Freshness without polling: every jj operation, wherever it was run (a
+-- shell, jjui, a plugin) and including the working-copy snapshot any plain
+-- `jj` command starts with, replaces the file(s) in .jj/repo/op_heads/heads.
+-- A non-recursive fs watcher on that directory triggers a re-query,
+-- debounced.
+local M = {}
+
+-- `jj log` template for the @ summary: change id, bookmarks on @, and the
+-- states worth a glance (conflict, divergent, empty, undescribed).
+local SUMMARY = table.concat({
+  'separate(" ",',
+  "change_id.shortest(8),",
+  'bookmarks.join(" "),',
+  'if(conflict, "conflict"),',
+  'if(divergent, "divergent"),',
+  'if(empty, "(empty)"),',
+  'if(description, "", "(no description)"))',
+}, " ")
+
+---@class util.jj.Repo
+---@field summary? string   last rendered @ summary
+---@field running? boolean  a query is in flight
+---@field dirty? boolean    an op landed while a query was in flight
+---@field watcher? uv.uv_fs_event_t
+---@field timer? uv.uv_timer_t
+
+---@type table<string, util.jj.Repo>
+local repos = {}
+
+-- The repo store of a workspace: .jj/repo is a directory in the main
+-- workspace and a file holding the store's path in secondary ones
+-- (`jj workspace add`).
+local function store_of(root)
+  local repo = root .. "/.jj/repo"
+  local stat = vim.uv.fs_stat(repo)
+  if stat and stat.type == "file" then
+    local f = io.open(repo)
+    if f then
+      local target = vim.trim(f:read("*a"))
+      f:close()
+      return vim.startswith(target, "/") and target or vim.fs.normalize(root .. "/.jj/" .. target)
+    end
+  end
+  return repo
+end
+
+local function query(root)
+  local repo = repos[root]
+  if repo.running then
+    repo.dirty = true
+    return
+  end
+  repo.running = true
+  vim.system(
+    { "jj", "--ignore-working-copy", "--color", "never", "log", "--no-graph", "-r", "@", "-T", SUMMARY },
+    { cwd = root, text = true },
+    vim.schedule_wrap(function(res)
+      repo.running = false
+      repo.summary = res.code == 0 and vim.trim(res.stdout) or "?"
+      if repo.dirty then
+        repo.dirty = false
+        return query(root)
+      end
+      vim.cmd.redrawstatus({ bang = true })
+    end)
+  )
+end
+
+local function watch(root)
+  local repo = repos[root]
+  local heads = store_of(root) .. "/op_heads/heads"
+  local watcher, timer = vim.uv.new_fs_event(), vim.uv.new_timer()
+  if not (watcher and timer) then
+    return
+  end
+  repo.watcher, repo.timer = watcher, timer
+  watcher:start(heads, {}, function()
+    -- One jj command can rewrite the heads dir several times.
+    timer:stop()
+    timer:start(150, 0, vim.schedule_wrap(function()
+      query(root)
+    end))
+  end)
+end
+
+--- One-line summary of @ in the jj repo at `root`, or nil while the first
+--- query is still running. Cheap to call on every statusline redraw.
+---@param root string
+---@return string?
+function M.summary(root)
+  local repo = repos[root]
+  if not repo then
+    repo = {}
+    repos[root] = repo
+    watch(root)
+    query(root)
+  end
+  return repo.summary
+end
+
+return M

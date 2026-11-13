@@ -1,16 +1,21 @@
 local M = {}
 
--- The git repo containing `file`, by walking up from its directory looking
--- for a `.git` entry (a dir for normal repos, a file for submodules/
--- worktrees). Returns nil if `file` isn't a real, readable path, or isn't
--- inside a repo.
+-- The repo containing `file`, by walking up from its directory looking for a
+-- `.git` entry (a dir for normal repos, a file for submodules/worktrees) or a
+-- `.jj` dir (jj repos; a jj-only repo or a secondary jj workspace has no
+-- `.git` at all). The closest marker wins, so a git checkout nested inside a
+-- jj repo resolves to itself. Returns nil if `file` isn't a real, readable
+-- path, or isn't inside a repo. Whether the repo is driven as git or jj is
+-- util.vcs's business, not this function's.
 local function root_of(file)
   if file == "" or vim.fn.filereadable(file) ~= 1 then
     return nil
   end
-  local dotgit = vim.fs.find(".git", { upward = true, path = vim.fn.fnamemodify(file, ":h") })[1]
-  return dotgit and vim.fn.fnamemodify(dotgit, ":h")
+  local marker = vim.fs.find({ ".git", ".jj" }, { upward = true, path = vim.fn.fnamemodify(file, ":h") })[1]
+  return marker and vim.fn.fnamemodify(marker, ":h")
 end
+
+M.root_of = root_of
 
 -- Resolve the git repository the CURRENT BUFFER's file belongs to. Independent
 -- of cwd, so it works no matter where you've cd'd. If the current buffer isn't

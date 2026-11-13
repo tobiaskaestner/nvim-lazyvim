@@ -1,4 +1,7 @@
 local git = require("util.git")
+-- Git-only in a jj-mode repo (util/vcs.lua). <leader>gx (close) stays
+-- unguarded: closing a view is never misleading.
+local git_only = require("util.vcs").git_only
 
 -- Pick a branch (local or remote) from the buffer's repo, then hand it to
 -- `on_choice` along with diffview's -C flag for that same repo.
@@ -24,35 +27,35 @@ return {
   keys = {
     {
       "<leader>gm",
-      function()
+      git_only(function()
         vim.cmd("DiffviewOpen " .. git.cflag())
-      end,
+      end),
       desc = "Diffview Worktree (dirty, vs index)",
     },
     {
       "<leader>gS",
-      function()
+      git_only(function()
         vim.cmd("DiffviewOpen --staged " .. git.cflag())
-      end,
+      end),
       desc = "Diffview Staged (vs HEAD)",
     },
     {
       "<leader>gh",
-      function()
+      git_only(function()
         vim.cmd("DiffviewFileHistory " .. git.cflag() .. " " .. vim.fn.expand("%:p"))
-      end,
+      end),
       desc = "File History",
     },
     {
       "<leader>gH",
-      function()
+      git_only(function()
         vim.cmd("DiffviewFileHistory " .. git.cflag())
-      end,
+      end),
       desc = "Branch History",
     },
     {
       "<leader>gc",
-      function()
+      git_only(function()
         pick_branch("Diff current branch against:", function(choice, cflag)
           -- `a...b` diffs merge-base(a, b) against b, so with HEAD on the right
           -- this is what THIS branch adds -- the review a PR shows. HEAD being
@@ -61,12 +64,12 @@ return {
           -- so LSP and diagnostics keep working while you read your own changes.
           vim.cmd("DiffviewOpen " .. cflag .. " " .. choice .. "...HEAD --imply-local")
         end)
-      end,
+      end),
       desc = "Diff branch against… (outgoing)",
     },
     {
       "<leader>gC",
-      function()
+      git_only(function()
         pick_branch("Review branch before merging:", function(choice, cflag)
           -- Mirror of <leader>gc, for reviewing a branch you are ABOUT to merge
           -- while sitting on the target: merge-base(HEAD, choice) against choice
@@ -75,16 +78,16 @@ return {
           -- merge-base side for a possibly-dirty worktree.
           vim.cmd("DiffviewOpen " .. cflag .. " HEAD..." .. choice)
         end)
-      end,
+      end),
       desc = "Review branch before merging (incoming)",
     },
     {
       "<leader>gr",
-      function()
+      git_only(function()
         pick_branch("Commit history in range against:", function(choice, cflag)
           vim.cmd("DiffviewFileHistory " .. cflag .. " --range=" .. choice .. "...HEAD")
         end)
-      end,
+      end),
       desc = "Commit history vs branch (range)",
     },
     { "<leader>gx", "<cmd>DiffviewClose<cr>", desc = "Diffview Close" },
