@@ -17,6 +17,7 @@
   "gitsigns.nvim": { "branch": "main", "commit": "dc7698f932792a764d3db95fedee26c38e728355" },
   "grug-far.nvim": { "branch": "main", "commit": "91b7e58b6ffc6ddad5acb7a7c1df21257724449e" },
   "hunk.nvim": { "branch": "master", "commit": "0c75192802f2a12020155cdb92a0f7b723cef499" },
+  "jiejie.nvim": { "branch": "main", "commit": "32aa4017334bae8e966fa269c9fef2d7d7a370bc" },
   "jj-diffconflicts": { "branch": "main", "commit": "a2aa9a247b56d2c1a6f6be81bcf41c5450cc82ff" },
   "jj.nvim": { "branch": "main", "commit": "79be2ec0c8ba79d3e24184fc31d611245528fc67" },
   "lazy.nvim": { "branch": "main", "commit": "85c7ff3711b730b4030d03144f6db6375044ae82" },
