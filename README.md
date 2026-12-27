@@ -10,6 +10,66 @@ Run it without disturbing another config:
 NVIM_APPNAME=nvim-lazyvim nvim
 ```
 
+## Profiles and syncing between machines
+
+Each profile is a config folder with its own plugins and state, picked with
+`NVIM_APPNAME`. All of them are worktrees of this one repo, one branch each:
+
+| Folder in `~/.config` | Branch | What it is |
+|---|---|---|
+| `nvim-lazyvim` | `main` | daily config |
+| `nvim-lazyvim-jj` | `profile/jj` | jj integration |
+| `nvim-lazyvim-jiejie` | `profile/jiejie` | jiejie.nvim trial, on top of the jj work |
+
+### Set up a machine (plain git)
+
+```sh
+git clone git@github.com:tobiaskaestner/nvim-lazyvim.git ~/.config/nvim-lazyvim
+cd ~/.config/nvim-lazyvim
+git worktree add ../nvim-lazyvim-jj profile/jj
+git worktree add ../nvim-lazyvim-jiejie profile/jiejie
+```
+
+To update, run `git pull` in each folder. After setup and after every update,
+run `:Lazy restore` in that profile to install the versions in its
+`lazy-lock.json`.
+
+### Work on a profile with jj
+
+In a jj workspace git always reports a detached HEAD; that is normal. But
+bookmarks (git's branches) do not follow new commits, so move the bookmark
+before pushing. In the profile's folder, here for `profile/jj`:
+
+```sh
+# publish
+jj commit -m "..."
+jj bookmark move profile/jj --to @-
+jj git push -b profile/jj
+
+# get changes from another machine (with no local changes)
+jj git fetch
+jj new profile/jj
+```
+
+### Bring changes from `main` into the profiles
+
+The profile branches do not pick up `main` by themselves. They share a stack
+of commits, so one rebase moves both:
+
+```sh
+jj rebase -b profile/jj -o main
+jj git push -b profile/jj -b profile/jiejie
+```
+
+If `lazy-lock.json` conflicts, resolve it before pushing. The rebase rewrites
+history, so `git pull` will not work on the other machines. There, in each
+profile's folder (this discards local changes and unpushed commits):
+
+```sh
+git fetch
+git reset --hard '@{upstream}'
+```
+
 ## The premise: cwd is the wrong root
 
 Almost everything custom here follows from one fact about the west layout:
